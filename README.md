@@ -63,7 +63,8 @@ you forget). Service logs: `journalctl -u shield -f`, plus `logs/shield.log`.
 - State badge and reason, coverage bar (with target and request markers), coverage slider,
   OPEN / CLOSE, and a big EMERGENCY CLOSE.
 - Live camera preview (~10 fps) with the tracked object's box and TTC, plus a dust severity
-  bar. "DISARMED" when the shield isn't fully open in AUTO.
+  bar. "MANUAL - WATCH ONLY" in MANUAL (readings and boxes, but they can't close the shield),
+  "DISARMED" otherwise when the shield isn't fully open in AUTO.
 - Falling object level/TTC, the four dust meters (severity, contrast, haze, particles),
   camera FPS/health, live capture → detect latency against the TTC threshold and close
   time, the last hazard close's full latency row, motor status, override switch state, and
@@ -114,9 +115,12 @@ a network you trust.
 
 ## Falling-object detection
 
-Runs on its own thread at camera rate and never blocks the control loop. It only watches
-while the shield is **fully open in AUTO**. Otherwise the shell is in view. Each time it
-re-arms (e.g. after a manual retract), it spends `impact.warmup_s` learning the sky first.
+Runs on its own thread at camera rate and never blocks the control loop. It only protects
+(can close the shield) while the shield is **fully open in AUTO**. Otherwise the shell may be
+in view. In MANUAL it keeps running **watch only**, so the dashboard still shows the box, TTC
+and dust scores, but nothing acts on them. Each time it arms (e.g. back to AUTO after a manual
+retract), it starts fresh and spends `impact.warmup_s` learning the sky first, so nothing it
+saw in MANUAL carries over. `tools/camera_only.py` uses these same detectors, always on.
 
 1. Background subtraction finds blobs; frame differencing keeps only the moving ones.
 2. Sparse Lucas-Kanade flow tracks corners on the biggest moving blob. How fast they spread

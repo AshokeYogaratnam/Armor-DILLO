@@ -4,8 +4,11 @@ Everything runs on one background thread. The control loop only reads `Vision.ha
 which never blocks. The camera is the ONLY hazard sensor, so a sick camera while the shield
 is open triggers the fail-safe (default: close).
 
-Detection only runs while the shield is fully OPEN in AUTO ("armed"). The camera sits
+Detection protects only while the shield is fully OPEN in AUTO ("armed"). The camera sits
 under the shell, so when the shield moves or is closed the view is the shell, not the sky.
+In MANUAL it still runs "watch only": readings and boxes for the dashboard, but the policy
+ignores them (it only acts while armed), and arming always starts the detectors fresh, so
+nothing learned while the shell was in view carries into AUTO.
 
 Pi 5 notes: the Pi 5 has 22-pin mini CSI connectors, so a 15-pin camera needs the 22-to-15
 adapter cable. picamera2 and OpenCV must come from apt.
@@ -45,6 +48,7 @@ class Camera:
         self.timeout = c.read_timeout_s
         self.cam = Picamera2()
         frame_us = int(1e6 / c.fps)
+        1
         config = self.cam.create_video_configuration(
             main={"size": (c.width, c.height), "format": "YUV420"},
             sensor={"output_size": tuple(c.sensor_size)}, buffer_count=4, queue=False,
@@ -369,7 +373,8 @@ class Vision:
         self.detector = ImpactDetector(cfg)
         self.dust_detector = DustDetector(cfg)
         self.health = CameraHealth(cfg)
-        self.armed = False
+        self.armed = False                  # detections may close the shield (policy reads this)
+        self.watching = False               # detect for display only (MANUAL); never protects
         self.detection = Detection()
         self.dust = DustReading()
         self.detection_times = (0.0, 0.0)  # (t_capture, t_detect) of self.detection
@@ -386,16 +391,32 @@ class Vision:
         self._thread.start()
 
     def arm(self, on: bool) -> None:
-        """Detect only while the shield is fully open in AUTO. Re-arming starts fresh."""
+        """Protect only while the shield is fully open in AUTO. Arming always starts fresh,
+        even straight from watch-only, so no baseline learned with the shell in view is used."""
         if on and not self.armed:
-            self._rearm = True
-            self.detection, self.dust = Detection(), DustReading()
+            self._restart()
         self.armed = on
+
+    def watch(self, on: bool) -> None:
+        """Detect for display only (MANUAL). The policy never acts on it: it reads `armed`."""
+        if on and not self.watching and not self.armed:
+            self._restart()
+        self.watching = on
+
+    def _restart(self) -> None:
+        self._rearm = True
+        self.detection, self.dust = Detection(), DustReading()
+
+    @property
+    def analyzing(self) -> bool:
+        """Running the detectors at all: armed, or watch-only."""
+        return self.armed or self.watching
 
     @property
     def ready(self) -> bool:
-        """Armed and the thread has started fresh on a new frame (readings are current)."""
-        return self.armed and not self._rearm
+        """Analyzing and the thread has started fresh on a new frame (readings are current).
+        Not a permission to act: the policy checks `armed` first."""
+        return self.analyzing and not self._rearm
 
     def camera_problem(self) -> str:
         """'' if the camera is healthy. Never blocks."""
@@ -436,11 +457,15 @@ class Vision:
             if len(self._arrivals) > 1:
                 span = self._arrivals[-1] - self._arrivals[0]
                 self.fps = (len(self._arrivals) - 1) / span if span > 0 else 0.0
-            if not self.armed:
+            if not self.analyzing:
                 continue
             if self._rearm:
                 for part in (self.detector, self.dust_detector, self.health):
                     part.reset(t_capture)
+                # A frame still being processed when arm()/watch() ran may have written an old
+                # reading after it was cleared (e.g. a watch-only "critical" with the shell in
+                # view). Clear again here, before `ready` can turn true, so AUTO never acts on it.
+                self.detection, self.dust = Detection(), DustReading()
                 self.problem, self._rearm = "", False
             t0 = time.monotonic()
             try:

@@ -128,15 +128,19 @@ def _overlay(gray, vision):
     img = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
     h, w = img.shape[:2]
     d, dust = vision.detection, vision.dust
-    if not vision.armed:
+    analyzing = vision.armed or vision.watching
+    if not analyzing:
         cv2.putText(img, "DISARMED", (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (160, 160, 160), 1)
-    elif d.box is not None:
+    elif not vision.armed:
+        cv2.putText(img, "MANUAL - WATCH ONLY", (6, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
+                    (0, 190, 255), 1)
+    if analyzing and d.box is not None:
         x, y, bw, bh = d.box
         color = {"critical": (60, 60, 255), "warning": (0, 190, 255)}.get(d.level, (120, 220, 120))
         cv2.rectangle(img, (x, y), (x + bw, y + bh), color, 2)
         label = f"TTC {d.ttc:.2f}s" if math.isfinite(d.ttc) else "tracking"
         cv2.putText(img, label, (x, max(12, y - 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1)
-    if vision.armed:
+    if analyzing:
         bar = int((w - 12) * dust.severity)
         color = {"severe": (60, 60, 255), "warning": (0, 190, 255)}.get(dust.level, (120, 220, 120))
         cv2.rectangle(img, (6, h - 10), (6 + bar, h - 5), color, -1)

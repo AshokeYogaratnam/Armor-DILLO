@@ -179,8 +179,10 @@ def cmd_run(cfg, args) -> int:
             last["state"] = state
         if latency.pending and (state[0] == CLOSED or source != "hazard"):
             latency.finish(now)
-        # Watch the sky only when the shield is fully open in AUTO.
+        # Protect (armed) only when the shield is fully open in AUTO.
         vision.arm(state[0] == OPEN and source in ("default", "request"))
+        # In MANUAL keep analyzing for the dashboard (boxes, dust), but only `armed` protects.
+        vision.watch(source == "manual")
         if hub is not None and now - last["publish"] >= 0.1:
             last["publish"] = now
             try:
@@ -202,7 +204,8 @@ def cmd_run(cfg, args) -> int:
             camera=dict(fps=round(vision.fps, 1), target_fps=cfg.camera.fps,
                         problem=vision.camera_problem(), error=vision.error,
                         dropped=vision.health.dropped, process_ms=round(vision.process_ms, 1)),
-            armed=vision.armed, ready=vision.ready,
+            armed=vision.armed, watching=vision.watching and not vision.armed,
+            ready=vision.ready,
             impact=dict(level=d.level, ttc=round(d.ttc, 3), area=d.area, points=d.points),
             dust=dict(level=dust.level, severity=dust.severity, contrast=dust.contrast,
                       haze=dust.haze, particles=dust.particles, duration=round(dust.duration, 1)),

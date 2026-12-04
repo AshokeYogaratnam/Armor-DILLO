@@ -75,16 +75,19 @@ function render(s) {
   $("ov-close").className = "sw" + (ov.close ? " on" : "");
 
   // Vision
-  $("armed").textContent = s.armed ? (s.ready ? "armed" : "arming") : "disarmed";
+  // armed = detections can close the shield; watching = MANUAL, display only
+  const seeing = !!(s.armed || s.watching);
+  $("armed").textContent = s.armed ? (s.ready ? "armed" : "arming")
+    : s.watching ? (s.ready ? "watch only" : "learning") : "disarmed";
   $("armed").className = "tag" + (s.armed ? " on" : "");
   const imp = s.impact || {};
-  setLevel("impact-level", s.armed ? imp.level : "off", s.armed ? imp.level : "off");
+  setLevel("impact-level", seeing ? imp.level : "off", seeing ? imp.level : "off");
   $("impact-ttc").textContent = imp.ttc == null ? "—" : imp.ttc.toFixed(2) + " s";
   $("impact-area").textContent = imp.area ? imp.area + " px" : "—";
   $("impact-points").textContent = imp.area ? (imp.points || "area") : "—";
   const d = s.dust || {};
-  setLevel("dust-level", s.armed ? d.level + (d.duration ? ` · ${d.duration}s` : "") : "off",
-           s.armed ? d.level : "off");
+  setLevel("dust-level", seeing ? d.level + (d.duration ? ` · ${d.duration}s` : "") : "off",
+           seeing ? d.level : "off");
   meter("dust-sev", d.severity); meter("dust-c", d.contrast);
   meter("dust-h", d.haze); meter("dust-p", d.particles);
   const cam = s.camera || {};
@@ -206,10 +209,10 @@ function drawTwin(now) {
     sg.rib.setAttribute("stroke-opacity", .35);
   });
 
-  // camera FOV + sweep while armed
-  const armed = !!s.armed;
-  twin.fov.style.display = twin.sweep.style.display = armed ? "" : "none";
-  if (armed) {
+  // camera FOV + sweep while analyzing (armed, or watch-only in MANUAL)
+  const armed = !!s.armed, seeing = armed || !!s.watching;
+  twin.fov.style.display = twin.sweep.style.display = seeing ? "" : "none";
+  if (seeing) {
     const ang = 90 + 35 * Math.sin((now - twin.t0) / 900);
     const [x, y] = pt(330, ang);
     twin.sweep.setAttribute("x2", x); twin.sweep.setAttribute("y2", y - 40);
@@ -217,7 +220,7 @@ function drawTwin(now) {
 
   // falling object: height from TTC
   const imp = s.impact || {};
-  const tracking = armed && imp.level && imp.level !== "none" && imp.ttc != null;
+  const tracking = seeing && imp.level && imp.level !== "none" && imp.ttc != null;
   for (const e of [twin.traj, twin.obj, twin.box, twin.otag]) e.style.display = tracking ? "" : "none";
   if (tracking) {
     const thr = (s.latency && s.latency.ttc_threshold) || 1.5;
@@ -262,13 +265,14 @@ function drawTwin(now) {
   else if (state === "HOMING" || state === "UNHOMED") { label = "HOMING"; sub = "seeking open stop"; }
   else if (covered) { label = s.latched ? "SHIELD DOWN · SECURED" : "SHIELD DOWN"; sub = s.latched || "testbed covered"; }
   else if (moving) { label = state === "CLOSING" ? "DEPLOYING" : "RETRACTING"; sub = `${Math.round(twin.cov * 100)}% coverage`; }
-  else if (twin.cov < 0.02) { label = "SHIELD UP · OPEN"; sub = armed ? (s.ready ? "sky watch armed" : "learning sky") : "detection disarmed"; }
+  else if (twin.cov < 0.02) { label = "SHIELD UP · OPEN"; sub = armed ? (s.ready ? "sky watch armed" : "learning sky")
+    : s.watching ? "manual · watch only" : "detection disarmed"; }
   else { label = "PARTIAL COVER"; sub = `${Math.round(twin.cov * 100)}% coverage`; }
   $("tw-label").textContent = label;
   $("tw-label").style.fill = m.fault ? "#ff4d4d" : covered ? "#5ad1ff" : moving ? "#ffc23d" : "#e6eaee";
   $("tw-label").classList.toggle("blink", moving || !!m.fault);
   $("tw-sublabel").textContent = sub.toUpperCase();
-  $("tw-cam").setAttribute("stroke", armed ? "#5ad1ff" : "#4a525a");
+  $("tw-cam").setAttribute("stroke", armed ? "#5ad1ff" : seeing ? "#ffc23d" : "#4a525a");
 
   requestAnimationFrame(drawTwin);
 }
