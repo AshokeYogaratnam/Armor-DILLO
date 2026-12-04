@@ -22,7 +22,7 @@ pwm:
 
 motor:
   close_direction: forward  # forward (RPWM) or reverse (LPWM) closes the shield; `shield check` tells you
-  max_duty: 0.6
+  max_duty: 0.5
   reverse_brake_ms: 20      # brake this long before any direction reversal
 
 encoder:
@@ -35,13 +35,13 @@ limits:
 
 # Positions are motor-shaft encoder counts from the open hard stop (0) toward closed.
 motion:
-  travel_counts: 100       # open stop -> closed stop; written by `shield calibrate`
-  close_time_s: null        # full close at max speed; written by `shield calibrate`
-  free_speed: 2800          # counts/s at full duty (HD Hex ~6000 rpm); written by `shield calibrate`
+  travel_counts: 53       # open stop -> closed stop; written by `shield calibrate`
+  close_time_s: 0.23        # full close at max speed; written by `shield calibrate`
+  free_speed: 397          # counts/s at full duty (HD Hex ~6000 rpm); written by `shield calibrate`
   max_speed: 400           # counts/s cap for normal moves (emergency close ignores the profile)
   accel: 2000              # counts/s^2, trapezoidal profile
-  soft_margin_counts: 30     # soft limits sit this far inside each hard stop (~0.2 gear rev)
-  tolerance_counts: 1       # "arrived" band (1 count = ~13 deg of the gear)
+  soft_margin_counts: 3     # soft limits sit this far inside each hard stop (~0.2 gear rev)
+  tolerance_counts: 2       # "arrived" band (1 count = ~13 deg of the gear)
   drift_counts: 4           # re-correct if pushed further than this while holding
   hold: brake               # brake (friction holds the shell) | pwm (low holding duty)
   hold_duty: 0.10           # max duty for hold: pwm
@@ -52,10 +52,10 @@ pid:                        # u = feedforward(v_ref) + kp*e + ki*integral(e) + k
   ki: 0.0
   kd: 0.0003                # duty per count/s of velocity error (damping; brakes ~1 rev out at full speed)
   integral_limit: 5.0       # count*s
-  min_duty: 0.25            # smallest duty that still moves the shell
+  min_duty: 0.45            # smallest duty that still moves the shell
 
 homing:
-  duty: 0.35                # gentle push into the open stop. No gearbox = little torque: raise this
+  duty: 0.45                # gentle push into the open stop. No gearbox = little torque: raise this
                             # if homing "finds" the stop without the shell moving
   timeout_s: 30
 
