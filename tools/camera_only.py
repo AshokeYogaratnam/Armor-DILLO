@@ -7,7 +7,6 @@ with the project venv:
   .venv/bin/python tools/camera_only.py live   [--show]
   .venv/bin/python tools/camera_only.py record clips/drop1.avi --seconds 10 [--show]
   .venv/bin/python tools/camera_only.py replay clips/drop1.avi [--show] [--speed 0.5]
-  .venv/bin/python tools/camera_only.py live --web            # watch from a laptop browser
 
 live    runs the real Vision thread (camera + health + impact + dust), always armed.
 record  saves exactly what the detectors see (320x240 gray) plus a .csv of capture times.
@@ -15,9 +14,6 @@ replay  runs the detectors offline on a recorded clip, so you can tune without r
         the physical test. Any phone video works too (no .csv -> frame index / video fps).
 
 Common options:
-  --show                              preview window (needs a screen on the Pi)
-  --web [PORT]                        preview in a browser instead, default port 8001:
-                                      open http://<pi>:PORT from any machine on the network
   --set impact.diff_threshold=20      override any config value (repeatable)
   --close-time 1.2                    pretend motion.close_time_s is 1.2 s, so the TTC
                                       threshold = 1.2 + impact.ttc_margin_s (otherwise the
@@ -30,11 +26,8 @@ Only one process can own the camera at a time: stop the shield service first
 import argparse
 import math
 import os
-import socket
 import sys
-import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -95,126 +88,17 @@ def overlay(gray, det, dust):
     return img
 
 
-# ---- preview: an OpenCV window and/or a browser page --------------------------------------
-
-PAGE = b"""<!doctype html><html><head><meta charset="utf-8"><title>Armor-DILLO camera</title>
-<style>body{margin:0;background:#0a0c0e;color:#e6eaee;font:12px ui-monospace,Consolas,monospace;
-display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px}
-h1{font-size:12px;letter-spacing:.2em;margin:0}img{width:min(96vw,960px);image-rendering:pixelated;
-border:1px solid #2f363d;background:#000}span{color:#7d8791}b{padding:0 6px}</style></head><body>
-<h1>ARMOR/DILLO &middot; CAMERA ONLY</h1><img src="/stream">
-<div><span>box:</span><b style="color:#0f0">tracking</b><b style="color:#ffc800">warning</b>
-<b style="color:#f33">critical</b><span>&middot; refresh if the feed stops</span></div>
-</body></html>"""
-
-
-class WebPreview:
-    """MJPEG preview on http://0.0.0.0:PORT. No login: only use it on a network you trust."""
-
-    def __init__(self, port):
-        self.jpg, self.cond = None, threading.Condition()
-        preview = self
-
-        class Handler(BaseHTTPRequestHandler):
-            def log_message(self, *args):
-                pass
-
-            def do_GET(self):
-                if self.path.startswith("/stream"):
-                    self.send_response(200)
-                    self.send_header("Content-Type", "multipart/x-mixed-replace; boundary=frame")
-                    self.send_header("Cache-Control", "no-cache")
-                    self.end_headers()
-                    last = None
-                    try:
-                        while True:
-                            with preview.cond:
-                                preview.cond.wait_for(lambda: preview.jpg is not last, timeout=2)
-                                jpg = last = preview.jpg
-                            if jpg is None:
-                                continue
-                            self.wfile.write(b"--frame\r\nContent-Type: image/jpeg\r\n"
-                                             b"Content-Length: " + str(len(jpg)).encode()
-                                             + b"\r\n\r\n" + jpg + b"\r\n")
-                    except (BrokenPipeError, ConnectionResetError):
-                        pass
-                elif self.path in ("/", "/index.html"):
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/html")
-                    self.end_headers()
-                    self.wfile.write(PAGE)
-                else:
-                    self.send_error(404)
-
-        self.server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
-        self.server.daemon_threads = True
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-        host = socket.gethostname()
-        print(f"browser preview: http://{host}.local:{port}  or  http://{local_ip()}:{port}")
-
-    def update(self, img):
-        ok, jpg = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 75])
-        if ok:
-            with self.cond:
-                self.jpg = jpg.tobytes()
-                self.cond.notify_all()
-
-    def close(self):
-        self.server.shutdown()
-
-
-def local_ip():
-    """This machine's LAN address (a UDP connect sends nothing)."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            return s.getsockname()[0]
-    except OSError:
-        return "<pi-ip>"
-
-
-class Preview:
-    """Sends each frame to the window (--show) and/or the browser (--web)."""
-
-    def __init__(self, title, show, web_port):
-        self.title, self.show = title, show
-        self.web = WebPreview(web_port) if web_port else None
-
-    @property
-    def on(self):
-        return self.show or self.web is not None
-
-    def frame(self, img, wait_ms=1) -> bool:
-        """Show one frame. False = the user pressed q in the window."""
-        if self.web:
-            self.web.update(img)
-        if self.show:
-            cv2.imshow(self.title, img)
-            return cv2.waitKey(wait_ms) & 0xFF != ord("q")
-        if wait_ms > 1:
-            time.sleep(wait_ms / 1000)
-        return True
-
-    def close(self):
-        if self.web:
-            self.web.close()
-        if self.show:
-            cv2.destroyAllWindows()
-
-
 # ---- live ---------------------------------------------------------------------------------
 
-def run_live(cfg, show, web):
-    pv = Preview("camera_only live", show, web)
+def run_live(cfg, show):
     v = Vision(cfg)
     v.arm(True)
     print("armed. First ~2 s: learning background and clear-air baseline, keep the view still.")
     print("Press Ctrl-C to stop" + (" (or q in the window)." if show else "."))
-    shown = None
     last_levels, last_print = ("none", "none"), 0.0
     try:
         while True:
-            time.sleep(0.03 if pv.on else 0.05)
+            time.sleep(0.03 if show else 0.05)
             det, dust = v.detection, v.dust
             levels = (det.level, dust.level)
             now = time.monotonic()
@@ -226,22 +110,20 @@ def run_live(cfg, show, web):
                       f"area {det.area:5d} | dust {dust.level:7s} sev {dust.severity:.2f} "
                       f"(c {dust.contrast:.2f} h {dust.haze:.2f} p {dust.particles:.2f})")
                 last_levels, last_print = levels, now
-            frame = v.frame
-            if pv.on and frame is not None and frame is not shown:
-                shown = frame
-                if not pv.frame(overlay(frame, det, dust)):
+            if show and v.frame is not None:
+                cv2.imshow("camera_only live", overlay(v.frame, det, dust))
+                if cv2.waitKey(1) & 0xFF == ord("q"):
                     break
     except KeyboardInterrupt:
         pass
     finally:
         v.stop()
-        pv.close()
+        cv2.destroyAllWindows()
 
 
 # ---- record -------------------------------------------------------------------------------
 
-def run_record(cfg, out, seconds, show, web):
-    pv = Preview("camera_only record", show, web)
+def run_record(cfg, out, seconds, show):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     cam = Camera(cfg)
@@ -256,14 +138,16 @@ def run_record(cfg, out, seconds, show, web):
             gray, t = cam.read()
             writer.write(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR))
             stamps.append(t)
-            if pv.on and not pv.frame(cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)):
-                break
+            if show:
+                cv2.imshow("camera_only record", gray)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
     except KeyboardInterrupt:
         pass
     finally:
         cam.close()
         writer.release()
-        pv.close()
+        cv2.destroyAllWindows()
         if stamps:
             np.savetxt(out.with_suffix(".csv"), stamps, fmt="%.6f")
             span = stamps[-1] - stamps[0]
@@ -273,8 +157,7 @@ def run_record(cfg, out, seconds, show, web):
 
 # ---- replay -------------------------------------------------------------------------------
 
-def run_replay(cfg, path, show, speed, web):
-    pv = Preview("camera_only replay", show, web)
+def run_replay(cfg, path, show, speed):
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         sys.exit(f"can't open {path}")
@@ -286,15 +169,7 @@ def run_replay(cfg, path, show, speed, web):
     size = (cfg.camera.width, cfg.camera.height)
     impact, dust = ImpactDetector(cfg), DustDetector(cfg)
     print(f"TTC critical threshold: {impact.threshold:.2f} s")
-    try:
-        _replay_loop(cfg, cap, stamps, vid_fps, size, impact, dust, pv, speed, side)
-    except KeyboardInterrupt:
-        pass
-    finally:
-        pv.close()
 
-
-def _replay_loop(cfg, cap, stamps, vid_fps, size, impact, dust, pv, speed, side):
     last = ("none", "none")
     first_crit = None
     min_ttc, max_sev, i = math.inf, 0.0, 0
@@ -320,9 +195,12 @@ def _replay_loop(cfg, cap, stamps, vid_fps, size, impact, dust, pv, speed, side)
                   f"ttc {fmt_ttc(det.ttc)} pts {det.points:2d}  dust {dr.level:7s} "
                   f"sev {dr.severity:.2f}")
             last = (det.level, dr.level)
-        if pv.on and not pv.frame(overlay(gray, det, dr), max(1, int(1000 / vid_fps / speed))):
-            break
+        if show:
+            cv2.imshow("camera_only replay", overlay(gray, det, dr))
+            if cv2.waitKey(max(1, int(1000 / vid_fps / speed))) & 0xFF == ord("q"):
+                break
         i += 1
+    cv2.destroyAllWindows()
     print(f"\n{i} frames. min TTC seen {fmt_ttc(min_ttc).strip()} s, "
           f"max dust severity {max_sev:.2f}")
     if first_crit:
@@ -344,8 +222,6 @@ def main():
     common.add_argument("--set", action="append", metavar="KEY=VALUE")
     common.add_argument("--close-time", type=float, metavar="S")
     common.add_argument("--show", action="store_true", help="live preview window with overlay")
-    common.add_argument("--web", type=int, nargs="?", const=8001, metavar="PORT",
-                        help="browser preview at http://<pi>:PORT (default 8001)")
     sub = ap.add_subparsers(dest="mode", required=True)
     sub.add_parser("live", parents=[common])
     rec = sub.add_parser("record", parents=[common])
@@ -359,11 +235,11 @@ def main():
     cfg = load_cfg(a.config)
     apply_overrides(cfg, a.set, a.close_time)
     if a.mode == "live":
-        run_live(cfg, a.show, a.web)
+        run_live(cfg, a.show)
     elif a.mode == "record":
-        run_record(cfg, a.out, a.seconds, a.show, a.web)
+        run_record(cfg, a.out, a.seconds, a.show)
     else:
-        run_replay(cfg, a.video, a.show, a.speed, a.web)
+        run_replay(cfg, a.video, a.show, a.speed)
 
 
 if __name__ == "__main__":
