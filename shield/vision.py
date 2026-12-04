@@ -131,6 +131,7 @@ class ImpactDetector:
         self.prev_box, self.prev_area = None, 0
         self.window = collections.deque(maxlen=self.c.window_frames)
         self.hits = 0
+        self.static_since = None
 
     def update(self, gray, t: float) -> Detection:
         c = self.c
@@ -158,6 +159,19 @@ class ImpactDetector:
             if moving[y:y + h, x:x + w].any() or self._overlaps_prev(x, y, w, h):
                 if best is None or area > best[4]:
                     best = (x, y, w, h, area)
+
+        if best is not None:
+            x, y, w, h = best[:4]
+            moving_px = int(moving[y:y + h, x:x + w].sum())
+            if moving_px > max(5, 0.01 * best[4]):
+                self.static_since = None
+            elif self.static_since is None:
+                self.static_since = t
+            elif t - self.static_since > getattr(c, "static_absorb_s", 3.0):
+                self.bg[y:y + h, x:x + w] = gray[y:y + h, x:x + w]  # learn it as background
+                best = None
+        else:
+            self.static_since = None
 
         det = Detection()
         if best is None:

@@ -223,8 +223,8 @@ def cmd_calibrate(cfg, args) -> int:
 
 def cmd_check(cfg, args) -> int:
     from . import check
-    if not 0 < args.duty <= 0.5:
-        sys.exit("--duty must be in (0, 0.5]")
+    if not 0 < args.duty <= 0.9:
+        sys.exit("--duty must be in (0, 0.9]")
     return check.run(cfg, motor=not args.no_motor, camera=not args.no_camera, yes=args.yes,
                      duty=args.duty)
 
@@ -238,7 +238,7 @@ def main(argv=None) -> int:
     c.add_argument("--no-motor", action="store_true", help="skip the motor tests")
     c.add_argument("--no-camera", action="store_true")
     c.add_argument("--yes", action="store_true", help="skip the motor confirmation prompt")
-    c.add_argument("--duty", type=float, default=0.25, help="spin-test duty, max 0.5")
+    c.add_argument("--duty", type=float, default=0.25, help="spin-test duty, max 0.9")
     c.set_defaults(func=cmd_check)
     sub.add_parser("calibrate", help="measure travel + close time (shell attached)").set_defaults(
         func=cmd_calibrate)
