@@ -71,7 +71,13 @@ you forget). Service logs: `journalctl -u shield -f`, plus `logs/shield.log`.
 
 Authority never moves to the dashboard. Its buttons are *requests* through the same arbiter:
 the MANUAL switch always wins (the buttons grey out), a hazard close beats a dashboard OPEN,
-and EMERGENCY CLOSE is treated as a hazard, so it latches like one. It can't touch the
+and EMERGENCY CLOSE is treated as a hazard, so it latches like one.
+
+**SWITCH TO MANUAL** (Override panel) is a dashboard MANUAL switch, in parallel with the
+physical one. While it's on, the dashboard OPEN / CLOSE act as the OPEN / CLOSE buttons, so
+you can retract a hazard latch or clear a fault without touching the hardware: SWITCH TO
+MANUAL → OPEN → BACK TO AUTO. Hazard detection is off while in MANUAL. It always starts in
+AUTO, and the physical switch in MANUAL still overrides it. It can't touch the
 watchdog, stall detection or camera fail-safe. It runs on its own thread; if it dies, control
 carries on. It binds to 127.0.0.1 and has no login, so only set `dashboard.host: 0.0.0.0` on
 a network you trust.
@@ -91,13 +97,15 @@ a network you trust.
   of OPEN or CLOSE sends the shield all the way to that end; it holds otherwise.
 - **Hazard closes latch.** The camera is under the shell, so once closed it can't tell
   whether the hazard has passed. The shield stays closed (the dashboard can't open it)
-  until someone retracts it: switch to MANUAL, press OPEN, switch back to AUTO. That also
+  until someone retracts it: switch to MANUAL, press OPEN, switch back to AUTO (the physical
+  switch, or the dashboard's SWITCH TO MANUAL → OPEN → BACK TO AUTO). That also
   re-arms detection.
 - **Faults** (shown in the log with a reason):
   - *stalled*: the shell moved, then stopped against something.
   - *motor power lost*: PWM applied but the encoder never moved (E-stop, fuse, or a jam).
   
-  The motor brakes and autonomy stops until someone presses a button in MANUAL (or restarts).
+  The motor brakes and autonomy stops until someone presses a button in MANUAL, physical or
+  dashboard (or restarts).
 - **Watchdog:** if the control loop goes quiet for 200 ms, a watchdog thread brakes the
   motor; systemd kills and restarts the process after 2 s of silence.
 - **Holding:** the motor brakes and friction holds the shell (`motion.hold: brake`). If the

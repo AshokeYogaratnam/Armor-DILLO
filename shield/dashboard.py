@@ -4,14 +4,20 @@
     WS   /ws           state pushed at ~10 Hz
     GET  /stream       MJPEG camera preview with detection overlays
     POST /api/coverage {"value": 0..1}      request a coverage
-    POST /api/open, /api/close              request 0 / 1
+    POST /api/open, /api/close              request 0 / 1; in dashboard MANUAL, a button press
+    POST /api/manual   {"on": true|false}   the dashboard MANUAL switch (same as the physical one)
     POST /api/emergency                     emergency close (a hazard: it latches)
     POST /hazard       {level, kind, confidence, ttc_s, source}   only if external_hazards
 
 Authority stays with the control loop. Everything here is a *request* that goes through
-the same Arbiter: the physical override always wins, a hazard close beats a dashboard OPEN,
-and nothing here can touch the watchdog, stall detection or camera fail-safe. If this
-thread dies, control carries on.
+the same Arbiter: MANUAL (the physical switch or the dashboard's) always wins, a hazard close
+beats a dashboard OPEN, and nothing here can touch the watchdog, stall detection or camera
+fail-safe. If this thread dies, control carries on.
+
+The dashboard MANUAL switch is a second switch wired in parallel with the physical one: either
+one puts the shield in MANUAL, and in it the dashboard OPEN/CLOSE act as the OPEN/CLOSE
+buttons (a press clears a fault and retracts a hazard latch). It never persists: every
+process start is AUTO.
 """
 import asyncio
 import collections
@@ -49,6 +55,8 @@ class Hub:
         self.request = None          # requested coverage, or None = rest open
         self._emergency = False
         self._external = None
+        self.manual = False          # the dashboard MANUAL switch
+        self._press = None           # "open" / "close": a dashboard button press, consumed once
 
     # control loop side
     def publish(self, status: dict) -> None:
@@ -65,6 +73,11 @@ class Hub:
             h, self._external = self._external, None
             return h
 
+    def take_press(self) -> str | None:
+        with self._lock:
+            p, self._press = self._press, None
+            return p
+
     # dashboard side
     def snapshot(self) -> str:
         with self._lock:
@@ -76,6 +89,14 @@ class Hub:
     def emergency(self) -> None:
         with self._lock:
             self._emergency = True
+
+    def set_manual(self, on: bool) -> None:
+        with self._lock:
+            self.manual, self._press = bool(on), None
+
+    def press(self, which: str) -> None:
+        with self._lock:
+            self._press = which
 
     def external(self, hazard: Hazard) -> None:
         with self._lock:
@@ -188,15 +209,36 @@ def create_app(cfg, hub: Hub, vision):
 
     @app.post("/api/open")
     def open_():
+        if hub.manual:
+            hub.press("open")
+            hub.event("INFO", "dashboard MANUAL: OPEN pressed")
+            return {"pressed": "open"}
         hub.set_request(0.0)
         hub.event("INFO", "dashboard: OPEN")
         return {"request": 0.0}
 
     @app.post("/api/close")
     def close():
+        if hub.manual:
+            hub.press("close")
+            hub.event("INFO", "dashboard MANUAL: CLOSE pressed")
+            return {"pressed": "close"}
         hub.set_request(1.0)
         hub.event("INFO", "dashboard: CLOSE")
         return {"request": 1.0}
+
+    @app.post("/api/manual")
+    def manual(body: dict):
+        on = body.get("on")
+        if not isinstance(on, bool):
+            raise HTTPException(400, 'expected {"on": true|false}')
+        if on != hub.manual:
+            hub.set_manual(on)
+            text = ("dashboard: MANUAL (hazard detection off until AUTO)" if on
+                    else "dashboard: back to AUTO")
+            log.warning(text)  # to logs/shield.log; the event log gets hub.event below
+            hub.event("WARNING" if on else "INFO", text)
+        return {"manual": hub.manual}
 
     @app.post("/api/emergency")
     def emergency():

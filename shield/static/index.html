@@ -76,10 +76,11 @@
       <button id="close" class="btn">CLOSE</button>
     </div>
     <button id="emergency" class="btn emergency"><span>EMERGENCY CLOSE</span></button>
-    <p class="note">Dashboard commands are requests. The physical MANUAL switch always wins.
-      After a hazard close, only a manual retract (MANUAL → OPEN → AUTO) reopens the shield.</p>
+    <p class="note">Dashboard commands are requests. MANUAL always wins.
+      After a hazard close or a fault, a manual retract (MANUAL → OPEN → AUTO) reopens the shield.</p>
 
     <h3>Override</h3>
+    <button id="manual" class="btn manual">SWITCH TO MANUAL</button>
     <div class="switches">
       <div id="ov-mode" class="sw">AUTO</div><div id="ov-open" class="sw">OPEN BTN</div><div id="ov-close" class="sw">CLOSE BTN</div>
     </div>

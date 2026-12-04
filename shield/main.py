@@ -94,7 +94,7 @@ def cmd_set(cfg, args) -> int:
 
 def cmd_run(cfg, args) -> int:
     from .controller import Controller
-    from .override import Override
+    from .override import Override, OverrideStatus
     from .policy import Policy
     from .state import CLOSED, OPEN, Arbiter, state_of
     from .vision import LatencyLog, Vision, ttc_threshold
@@ -124,6 +124,11 @@ def cmd_run(cfg, args) -> int:
             sd_notify("WATCHDOG=1")
             last["notify"] = now
         ov = override.read()
+        if hub is not None:
+            press = hub.take_press()
+            if hub.manual:  # the dashboard switch, in parallel with the physical one
+                ov = OverrideStatus(True, ov.open_pressed or press == "open",
+                                    ov.close_pressed or press == "close")
         if ctrl.mode != "homing":
             was_dust = arbiter.latched is not None and "dust" in arbiter.latched.reason
             hazard = policy.decide(vision)
@@ -146,6 +151,8 @@ def cmd_run(cfg, args) -> int:
                 shed.clear()
             if cmd.clear_fault and ctrl.fault:
                 ctrl.clear_fault()
+            if cmd.clear_fault and hub is not None:
+                hub.request = None  # a person took charge: drop any stale dashboard request
             if ctrl.zero is None and not ctrl.fault:
                 ctrl.home()  # never homed (e.g. homing faulted, then a manual press cleared it)
             elif shed:
@@ -190,7 +197,8 @@ def cmd_run(cfg, args) -> int:
             state=state[0], reason=state[1], source=source, request=hub.request,
             latched=arbiter.latched.reason if arbiter.latched else "",
             motor=ctrl.status(),
-            override=dict(manual=ov.manual, open=ov.open_pressed, close=ov.close_pressed),
+            override=dict(manual=ov.manual, open=ov.open_pressed, close=ov.close_pressed,
+                          software=hub.manual),
             camera=dict(fps=round(vision.fps, 1), target_fps=cfg.camera.fps,
                         problem=vision.camera_problem(), error=vision.error,
                         dropped=vision.health.dropped, process_ms=round(vision.process_ms, 1)),

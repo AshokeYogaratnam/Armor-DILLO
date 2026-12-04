@@ -102,6 +102,9 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .btn.emergency span { background: var(--bad); padding: 4px 10px; }
 .btn.emergency:hover { border-color: #fff; }
 .note { color: var(--faint); font-size: 11px; margin: 10px 0 0; }
+.btn.manual { width: 100%; margin-bottom: 6px; }
+.btn.manual.on { color: var(--manual); border-color: var(--manual);
+  background: color-mix(in srgb, var(--manual) 10%, var(--panel2)); }
 .switches { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .sw { text-align: center; padding: 7px 4px; border: 1px solid var(--line2); color: var(--faint);
   font: 600 10px var(--mono); letter-spacing: .12em; }

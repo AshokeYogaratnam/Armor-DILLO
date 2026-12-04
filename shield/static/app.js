@@ -39,7 +39,11 @@ function render(s) {
 
   // Banner: who's in charge
   const banner = $("banner");
-  if (s.override && s.override.manual) {
+  const ov = s.override || {};
+  if (ov.software) {
+    banner.className = "banner manual";
+    banner.textContent = "MANUAL (dashboard) — OPEN / CLOSE drive the shield end to end and clear faults. Hazard detection is OFF until you go BACK TO AUTO.";
+  } else if (ov.manual) {
     banner.className = "banner manual";
     banner.textContent = "MANUAL OVERRIDE ACTIVE — switch and buttons are in control. Dashboard commands are ignored.";
   } else if (s.latched) {
@@ -56,11 +60,15 @@ function render(s) {
   $("cov-req").style.display = s.request == null ? "none" : "";
   if (s.request != null) $("cov-req").style.left = s.request * 100 + "%";
   $("source").textContent = s.source || "—";
-  const locked = !!(s.override && s.override.manual);
-  for (const id of ["open", "close", "set", "slider"]) $(id).disabled = locked;
+  // Dashboard MANUAL: OPEN/CLOSE become button presses; coverage requests make no sense.
+  // Physical MANUAL alone: the switch and buttons are in charge, the dashboard is locked.
+  const hwOnly = !!ov.manual && !ov.software;
+  for (const id of ["open", "close"]) $(id).disabled = hwOnly;
+  for (const id of ["set", "slider"]) $(id).disabled = !!ov.manual;
+  $("manual").textContent = ov.software ? "BACK TO AUTO" : "SWITCH TO MANUAL";
+  $("manual").className = "btn manual" + (ov.software ? " on" : "");
 
   // Override switches
-  const ov = s.override || {};
   $("ov-mode").textContent = ov.manual ? "MANUAL" : "AUTO";
   $("ov-mode").className = "sw" + (ov.manual ? " on" : "");
   $("ov-open").className = "sw" + (ov.open ? " on" : "");
@@ -466,5 +474,6 @@ $("set").onclick = () => post("/api/coverage", { value: $("slider").value / 100 
 $("open").onclick = () => post("/api/open");
 $("close").onclick = () => post("/api/close");
 $("emergency").onclick = () => post("/api/emergency");
+$("manual").onclick = () => post("/api/manual", { on: !(last.override && last.override.software) });
 
 if (DEMO) demo(); else { connect(); startStream(); }
