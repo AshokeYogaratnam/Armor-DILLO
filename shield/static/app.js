@@ -122,12 +122,12 @@ function escape(t) {
 
 // ---------------------------------------------------------------------------------------
 // Shield twin: an animated side view driven by coverage, state and hazards.
-// Five telescoping shell segments pivot about the testbed. The lead segment is driven and
+// Four telescoping shell segments pivot about the testbed. The lead segment is driven and
 // drags the next one once it has travelled a full segment width, like the real shell.
 // ---------------------------------------------------------------------------------------
 const NS = "http://www.w3.org/2000/svg";
 const PX = 300, PY = 290;           // pivot
-const NSEG = 5, SEG = 36;           // segments, degrees each (5 x 36 = 180 closed)
+const NSEG = 4, SEG = 45;           // segments, degrees each (4 x 45 = 180 closed)
 const el = (tag, attrs, parent) => {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
