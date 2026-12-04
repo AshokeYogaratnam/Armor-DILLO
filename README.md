@@ -52,6 +52,14 @@ you forget). Service logs: `journalctl -u shield -f`, plus `logs/shield.log`.
 
 `shield run` serves it at **http://127.0.0.1:8000**. Open that in Chromium on the Pi.
 
+- **Shield twin:** an animated side view of the five shell segments, driven by live coverage.
+  It shows the camera's field of view while armed, the tracked falling object (height from
+  TTC), dust particles scaled by severity, and SHIELD UP / DEPLOYING / SHIELD DOWN · SECURED.
+- **Demo mode:** add `?demo` to the URL (e.g. `http://127.0.0.1:8000/?demo`) to run a
+  simulation in the browser only: a ball drop, a latched close, a manual retract, a dust storm,
+  and back again. The buttons drive the simulation. It needs no Pi and sends nothing to the
+  controller. You can also run it from a laptop with `python -m http.server` in `shield/static`.
+
 - State badge and reason, coverage bar (with target and request markers), coverage slider,
   OPEN / CLOSE, and a big EMERGENCY CLOSE.
 - Live camera preview (~10 fps) with the tracked object's box and TTC, plus a dust severity

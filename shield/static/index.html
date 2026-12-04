@@ -8,83 +8,134 @@
 </head>
 <body>
 <header>
-  <h1>ARMOR<span>-</span>DILLO</h1>
+  <div class="brand"><b>ARMOR</b><span>/</span>DILLO <em>SHIELD CONTROL</em></div>
   <div id="state" class="badge">…</div>
   <div id="reason" class="reason"></div>
-  <div id="conn" class="conn">connecting</div>
+  <div id="sim" class="simtag hidden">SIMULATION</div>
+  <div class="clock" id="clock">--:--:--</div>
+  <div id="conn" class="conn">LINK</div>
 </header>
 
 <div id="banner" class="banner hidden"></div>
 
 <main>
-  <section class="card preview">
-    <div class="card-head"><h2>Camera</h2><span id="armed" class="pill">—</span></div>
-    <div class="frame"><img id="stream" alt="camera preview"><div id="nocam" class="nocam hidden">no preview</div></div>
-    <div class="row3">
-      <div class="hz" id="hz-impact">
-        <h3>Falling object</h3>
-        <div class="level" id="impact-level">—</div>
-        <dl><dt>TTC</dt><dd id="impact-ttc">—</dd><dt>blob</dt><dd id="impact-area">—</dd><dt>LK pts</dt><dd id="impact-points">—</dd></dl>
-      </div>
-      <div class="hz" id="hz-dust">
-        <h3>Dust</h3>
-        <div class="level" id="dust-level">—</div>
-        <div class="meter"><span>severity</span><i><b id="dust-sev"></b></i><em id="dust-sev-n"></em></div>
-        <div class="meter"><span>contrast</span><i><b id="dust-c"></b></i><em id="dust-c-n"></em></div>
-        <div class="meter"><span>haze</span><i><b id="dust-h"></b></i><em id="dust-h-n"></em></div>
-        <div class="meter"><span>particles</span><i><b id="dust-p"></b></i><em id="dust-p-n"></em></div>
-      </div>
-      <div class="hz" id="hz-camera">
-        <h3>Camera health</h3>
-        <div class="level" id="cam-level">—</div>
-        <dl><dt>fps</dt><dd id="cam-fps">—</dd><dt>dropped</dt><dd id="cam-dropped">—</dd><dt>process</dt><dd id="cam-proc">—</dd></dl>
+  <!-- Digital twin: drawn from live coverage + hazard state -->
+  <section class="panel twin">
+    <div class="ph"><h2>Shield twin</h2><span class="sub" id="twin-sub">side elevation</span><span id="source" class="tag">—</span></div>
+    <div class="twin-wrap">
+      <svg id="twin" viewBox="0 0 600 340" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M20 0H0V20" fill="none" stroke="#1a1f24" stroke-width="1"/>
+          </pattern>
+          <radialGradient id="fov" cx="50%" cy="100%" r="100%">
+            <stop offset="0" stop-color="#5ad1ff" stop-opacity=".22"/>
+            <stop offset="1" stop-color="#5ad1ff" stop-opacity="0"/>
+          </radialGradient>
+          <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#3a4148"/><stop offset="1" stop-color="#1c2126"/>
+          </linearGradient>
+        </defs>
+        <rect width="600" height="340" fill="url(#grid)"/>
+        <g id="tw-fov"></g>
+        <g id="tw-dust"></g>
+        <g id="tw-segs"></g>
+        <g id="tw-object"></g>
+        <!-- ground + testbed -->
+        <line x1="20" y1="290" x2="580" y2="290" stroke="#3a4148" stroke-width="1"/>
+        <rect x="235" y="250" width="130" height="40" fill="#111518" stroke="#5c656e" stroke-width="1"/>
+        <rect x="245" y="258" width="22" height="6" fill="#5c656e"/>
+        <circle cx="300" cy="250" r="4" fill="#0b0d0f" stroke="#5ad1ff" stroke-width="1.2" id="tw-cam"/>
+        <text x="300" y="282" class="svg-l" text-anchor="middle">TESTBED</text>
+        <circle cx="300" cy="290" r="3" fill="#d7dde4"/>
+        <text id="tw-label" x="300" y="34" class="svg-big" text-anchor="middle">—</text>
+        <text id="tw-sublabel" x="300" y="52" class="svg-l" text-anchor="middle"></text>
+        <text x="28" y="312" class="svg-l">OPEN STOP 0°</text>
+        <text x="572" y="312" class="svg-l" text-anchor="end">180° CLOSED STOP</text>
+      </svg>
+    </div>
+    <div class="twin-foot">
+      <div class="cov-num"><span id="cov">—</span><small>COVERAGE</small></div>
+      <div class="covwrap">
+        <div class="covbar"><div id="cov-fill"></div><div id="cov-goal" class="mark goal"></div><div id="cov-req" class="mark req"></div>
+          <i class="tick" style="left:25%"></i><i class="tick" style="left:50%"></i><i class="tick" style="left:75%"></i></div>
+        <div class="covlegend"><span>OPEN</span><span><i class="dot goal"></i>TARGET <i class="dot req"></i>REQUEST</span><span>CLOSED</span></div>
       </div>
     </div>
   </section>
 
-  <section class="card control">
-    <div class="card-head"><h2>Shield</h2><span id="source" class="pill">—</span></div>
-    <div class="cov-num"><span id="cov">—</span><small>coverage</small></div>
-    <div class="covbar"><div id="cov-fill"></div><div id="cov-goal" class="mark goal"></div><div id="cov-req" class="mark req"></div></div>
-    <div class="covlegend"><span>open</span><span><i class="dot goal"></i>target <i class="dot req"></i>request</span><span>closed</span></div>
+  <!-- Command -->
+  <section class="panel control">
+    <div class="ph"><h2>Command</h2><span class="sub">requests via arbiter</span></div>
     <div class="slider">
       <input id="slider" type="range" min="0" max="100" value="0">
-      <button id="set" class="btn">Set <span id="slider-n">0%</span></button>
+      <button id="set" class="btn">SET <span id="slider-n">0%</span></button>
     </div>
     <div class="btns">
       <button id="open" class="btn">OPEN</button>
       <button id="close" class="btn">CLOSE</button>
     </div>
-    <button id="emergency" class="btn emergency">EMERGENCY CLOSE</button>
-    <p class="note">Dashboard commands are requests. The physical MANUAL switch always wins, and
-      after a hazard close only a manual retract (MANUAL → OPEN → AUTO) reopens the shield.</p>
+    <button id="emergency" class="btn emergency"><span>EMERGENCY CLOSE</span></button>
+    <p class="note">Dashboard commands are requests. The physical MANUAL switch always wins.
+      After a hazard close, only a manual retract (MANUAL → OPEN → AUTO) reopens the shield.</p>
 
     <h3>Override</h3>
     <div class="switches">
-      <div id="ov-mode" class="sw">AUTO</div><div id="ov-open" class="sw">OPEN btn</div><div id="ov-close" class="sw">CLOSE btn</div>
+      <div id="ov-mode" class="sw">AUTO</div><div id="ov-open" class="sw">OPEN BTN</div><div id="ov-close" class="sw">CLOSE BTN</div>
     </div>
 
-    <h3>Latency</h3>
-    <dl class="grid">
-      <dt>capture → detect</dt><dd id="lat-live">—</dd>
-      <dt>TTC threshold</dt><dd id="lat-thr">—</dd>
-      <dt>close time</dt><dd id="lat-close">—</dd>
-      <dt>last close</dt><dd id="lat-last">—</dd>
-    </dl>
-
     <h3>Motor</h3>
-    <dl class="grid">
+    <dl class="kv">
       <dt>mode</dt><dd id="m-mode">—</dd>
       <dt>position</dt><dd id="m-pos">—</dd>
       <dt>speed</dt><dd id="m-vel">—</dd>
       <dt>duty</dt><dd id="m-duty">—</dd>
-      <dt>PWM</dt><dd id="m-pwm">—</dd>
-      <dt>enc errors / watchdog / overruns</dt><dd id="m-health">—</dd>
+      <dt>pwm</dt><dd id="m-pwm">—</dd>
+      <dt>enc err / wdog / ovr</dt><dd id="m-health">—</dd>
+    </dl>
+
+    <h3>Latency</h3>
+    <dl class="kv">
+      <dt>capture → detect</dt><dd id="lat-live">—</dd>
+      <dt>ttc threshold</dt><dd id="lat-thr">—</dd>
+      <dt>close time</dt><dd id="lat-close">—</dd>
+      <dt>last close</dt><dd id="lat-last">—</dd>
     </dl>
   </section>
 
-  <section class="card events">
-    <div class="card-head"><h2>Events</h2></div>
+  <!-- Sensor -->
+  <section class="panel preview">
+    <div class="ph"><h2>Sensor / EO</h2><span class="sub">pi cam · 320×240</span><span id="armed" class="tag">—</span></div>
+    <div class="frame">
+      <img id="stream" alt="camera preview">
+      <canvas id="simcam" width="320" height="240" class="hidden"></canvas>
+      <div id="nocam" class="nocam hidden">NO SIGNAL</div>
+      <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+      <div class="reticle"></div>
+    </div>
+  </section>
+
+  <section class="panel tracks">
+    <div class="ph"><h2>Threats</h2></div>
+    <div class="hz" id="hz-impact">
+      <div class="hzh"><h3>Falling object</h3><div class="level" id="impact-level">—</div></div>
+      <dl class="kv"><dt>ttc</dt><dd id="impact-ttc">—</dd><dt>blob</dt><dd id="impact-area">—</dd><dt>lk pts</dt><dd id="impact-points">—</dd></dl>
+    </div>
+    <div class="hz" id="hz-dust">
+      <div class="hzh"><h3>Dust</h3><div class="level" id="dust-level">—</div></div>
+      <div class="meter"><span>severity</span><i><b id="dust-sev"></b><u style="left:30%"></u><u style="left:60%"></u></i><em id="dust-sev-n"></em></div>
+      <div class="meter"><span>contrast</span><i><b id="dust-c"></b></i><em id="dust-c-n"></em></div>
+      <div class="meter"><span>haze</span><i><b id="dust-h"></b></i><em id="dust-h-n"></em></div>
+      <div class="meter"><span>particles</span><i><b id="dust-p"></b></i><em id="dust-p-n"></em></div>
+    </div>
+    <div class="hz" id="hz-camera">
+      <div class="hzh"><h3>Camera health</h3><div class="level" id="cam-level">—</div></div>
+      <dl class="kv"><dt>fps</dt><dd id="cam-fps">—</dd><dt>dropped</dt><dd id="cam-dropped">—</dd><dt>process</dt><dd id="cam-proc">—</dd></dl>
+    </div>
+  </section>
+
+  <section class="panel events">
+    <div class="ph"><h2>Event log</h2><span class="sub" id="ev-n"></span></div>
     <ol id="events"></ol>
   </section>
 </main>
