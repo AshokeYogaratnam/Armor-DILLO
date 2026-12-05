@@ -30,6 +30,17 @@ function setLevel(id, text, cls) {
 
 let last = {};  // latest state, read by the twin animation
 
+// Falling-object sensitivity steps (shield/vision.py SENSITIVITY). Measured on simulated hand
+// motions and physical ball drops; real footage is the final word.
+const SENS_TEXT = {  // [false closes on hand motions, drops closed in time] in simulation
+  1: "LOWEST · ~0% false closes, ~40% of drops in time",
+  2: "LOW · ~3% false closes, ~65% of drops in time",
+  3: "DEFAULT · ~4% false closes, ~80% of drops in time",
+  4: "HIGH · ~7% false closes, ~90% of drops in time",
+  5: "HIGHEST · ~9% false closes, ~100% of drops in time",
+};
+const sensUI = { dragging: false, sent: null, sentAt: 0 };  // don't fight the user's drag
+
 function render(s) {
   last = s;
   const m = s.motor || {};
@@ -85,6 +96,7 @@ function render(s) {
   $("impact-ttc").textContent = imp.ttc == null ? "—" : imp.ttc.toFixed(2) + " s";
   $("impact-area").textContent = imp.area ? imp.area + " px" : "—";
   $("impact-points").textContent = imp.area ? (imp.points || "area") : "—";
+  renderSensitivity(imp.sensitivity, s.latency && s.latency.ttc_threshold);
   const d = s.dust || {};
   setLevel("dust-level", seeing ? d.level + (d.duration ? ` · ${d.duration}s` : "") : "off",
            seeing ? d.level : "off");
@@ -125,6 +137,19 @@ function render(s) {
     `<li><span class="t">${e.t}</span><span class="${e.level}">${e.level}</span><span>${escape(e.text)}</span></li>`).join("");
   if (ol.dataset.html !== html) { ol.innerHTML = html; ol.dataset.html = html; }
   $("ev-n").textContent = evs.length ? `${evs.length} entries` : "";
+}
+
+function renderSensitivity(level, threshold) {
+  const el = $("sens");
+  el.disabled = level == null;
+  if (sensUI.sent != null && (sensUI.sent === level || Date.now() - sensUI.sentAt > 3000))
+    sensUI.sent = null;  // applied (or the request was lost): follow the controller again
+  if (level != null && !sensUI.dragging && sensUI.sent == null) el.value = level;
+  const shown = sensUI.dragging || sensUI.sent != null ? Number(el.value) : level;
+  $("sens-n").textContent = shown == null ? "—" : shown;
+  const applied = shown === level && threshold != null;
+  $("sens-note").textContent = shown == null ? "" : SENS_TEXT[shown] +
+    (applied ? ` · closes when contact is under ${Number(threshold).toFixed(2)} s away` : "");
 }
 
 function escape(t) {
@@ -478,6 +503,15 @@ $("set").onclick = () => post("/api/coverage", { value: $("slider").value / 100 
 $("open").onclick = () => post("/api/open");
 $("close").onclick = () => post("/api/close");
 $("emergency").onclick = () => post("/api/emergency");
+$("sens").oninput = () => {
+  sensUI.dragging = true;
+  renderSensitivity((last.impact || {}).sensitivity, (last.latency || {}).ttc_threshold);
+};
+$("sens").onchange = () => {
+  sensUI.dragging = false;
+  sensUI.sent = Number($("sens").value); sensUI.sentAt = Date.now();
+  post("/api/sensitivity", { level: sensUI.sent });
+};
 $("manual").onclick = () => post("/api/manual", { on: !(last.override && last.override.software) });
 
 if (DEMO) demo(); else { connect(); startStream(); }

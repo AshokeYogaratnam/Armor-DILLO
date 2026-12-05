@@ -183,6 +183,12 @@ def cmd_run(cfg, args) -> int:
         vision.arm(state[0] == OPEN and source in ("default", "request"))
         # In MANUAL keep analyzing for the dashboard (boxes, dust), but only `armed` protects.
         vision.watch(source == "manual")
+        if hub is not None:
+            level = hub.take_sensitivity()  # validated by the dashboard
+            if level is not None:
+                vision.set_sensitivity(level)
+                log.info("falling-object sensitivity %d: TTC threshold %.2f s", level,
+                         ttc_threshold(cfg))
         if hub is not None and now - last["publish"] >= 0.1:
             last["publish"] = now
             try:
@@ -206,7 +212,8 @@ def cmd_run(cfg, args) -> int:
                         dropped=vision.health.dropped, process_ms=round(vision.process_ms, 1)),
             armed=vision.armed, watching=vision.watching and not vision.armed,
             ready=vision.ready,
-            impact=dict(level=d.level, ttc=round(d.ttc, 3), area=d.area, points=d.points),
+            impact=dict(level=d.level, ttc=round(d.ttc, 3), area=d.area, points=d.points,
+                        sensitivity=getattr(cfg.impact, "sensitivity", None)),
             dust=dict(level=dust.level, severity=dust.severity, contrast=dust.contrast,
                       haze=dust.haze, particles=dust.particles, duration=round(dust.duration, 1)),
             latency=dict(capture_to_detect_ms=round((t_detect - t_capture) * 1000, 1)

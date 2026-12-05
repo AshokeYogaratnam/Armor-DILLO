@@ -6,6 +6,7 @@
     POST /api/coverage {"value": 0..1}      request a coverage
     POST /api/open, /api/close              request 0 / 1; in dashboard MANUAL, a button press
     POST /api/manual   {"on": true|false}   the dashboard MANUAL switch (same as the physical one)
+    POST /api/sensitivity {"level": 1..5}   falling-object sensitivity, live + saved to config.yaml
     POST /api/emergency                     emergency close (a hazard: it latches)
     POST /hazard       {level, kind, confidence, ttc_s, source}   only if external_hazards
 
@@ -57,6 +58,7 @@ class Hub:
         self._external = None
         self.manual = False          # the dashboard MANUAL switch
         self._press = None           # "open" / "close": a dashboard button press, consumed once
+        self._sensitivity = None     # a new falling-object sensitivity step, consumed once
 
     # control loop side
     def publish(self, status: dict) -> None:
@@ -72,6 +74,11 @@ class Hub:
                 return Hazard(1.0, True, "dashboard EMERGENCY CLOSE")
             h, self._external = self._external, None
             return h
+
+    def take_sensitivity(self) -> int | None:
+        with self._lock:
+            s, self._sensitivity = self._sensitivity, None
+            return s
 
     def take_press(self) -> str | None:
         with self._lock:
@@ -97,6 +104,10 @@ class Hub:
     def press(self, which: str) -> None:
         with self._lock:
             self._press = which
+
+    def set_sensitivity(self, level: int) -> None:
+        with self._lock:
+            self._sensitivity = level
 
     def external(self, hazard: Hazard) -> None:
         with self._lock:
@@ -230,6 +241,24 @@ def create_app(cfg, hub: Hub, vision):
         hub.set_request(1.0)
         hub.event("INFO", "dashboard: CLOSE")
         return {"request": 1.0}
+
+    @app.post("/api/sensitivity")
+    def sensitivity(body: dict):
+        from . import config
+        from .vision import SENSITIVITY
+        level = body.get("level")
+        if isinstance(level, bool) or not isinstance(level, int) or level not in SENSITIVITY:
+            raise HTTPException(400, f'expected {{"level": {min(SENSITIVITY)}..{max(SENSITIVITY)}}}')
+        hub.set_sensitivity(level)  # the control loop applies it on its next tick
+        try:
+            config.save(cfg, {"impact.sensitivity": level})
+            saved = True
+        except Exception as exc:  # still applied live; it just won't survive a restart
+            log.warning("sensitivity %d applied but not saved to config.yaml: %s", level, exc)
+            saved = False
+        hub.event("INFO", f"dashboard: falling-object sensitivity {level}"
+                          + ("" if saved else " (not saved)"))
+        return {"level": level, "saved": saved}
 
     @app.post("/api/manual")
     def manual(body: dict):

@@ -15,6 +15,9 @@ replay  runs the detectors offline on a recorded clip, so you can tune without r
 
 Common options:
   --set impact.diff_threshold=20      override any config value (repeatable)
+  --set impact.sensitivity=2          try a dashboard sensitivity step (1-5). Setting
+                                      ttc_margin_s / confirm_frames / steady_growth_floor
+                                      directly turns the step off for that run
   --close-time 1.2                    pretend motion.close_time_s is 1.2 s, so the TTC
                                       threshold = 1.2 + impact.ttc_margin_s (otherwise the
                                       1.5 s fallback is used because calibrate hasn't run)
@@ -66,6 +69,14 @@ def apply_overrides(cfg, sets, close_time):
             obj = getattr(obj, p)
         getattr(obj, leaf)  # a typo raises here instead of silently adding a key
         setattr(obj, leaf, yaml.safe_load(val))
+    # impact.sensitivity (the dashboard slider) overrides these keys. If you --set one of them
+    # without also setting the sensitivity, use your raw values instead of the slider's step.
+    stepped = {"impact.ttc_margin_s", "impact.confirm_frames", "impact.steady_growth_floor"}
+    keys = {item.partition("=")[0].strip() for item in sets or []}
+    if keys & stepped and "impact.sensitivity" not in keys:
+        cfg.impact.sensitivity = None
+        print(f"note: --set {', '.join(sorted(keys & stepped))} -> impact.sensitivity off "
+              "(raw values used)")
 
 
 # ---- display helpers ----------------------------------------------------------------------

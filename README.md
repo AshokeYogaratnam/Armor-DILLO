@@ -65,7 +65,7 @@ you forget). Service logs: `journalctl -u shield -f`, plus `logs/shield.log`.
 - Live camera preview (~10 fps) with the tracked object's box and TTC, plus a dust severity
   bar. "MANUAL - WATCH ONLY" in MANUAL (readings and boxes, but they can't close the shield),
   "DISARMED" otherwise when the shield isn't fully open in AUTO.
-- Falling object level/TTC, the four dust meters (severity, contrast, haze, particles),
+- Falling object level/TTC with the sensitivity slider, the four dust meters (severity, contrast, haze, particles),
   camera FPS/health, live capture → detect latency against the TTC threshold and close
   time, the last hazard close's full latency row, motor status, override switch state, and
   the event log.
@@ -130,11 +130,28 @@ saw in MANUAL carries over. `tools/camera_only.py` uses these same detectors, al
 4. Hand-twitch filters: a frame only counts if the object grew in *every* frame of the window
    (`steady_growth_frames`), since a falling object only grows while a twitching hand grows
    and shrinks. Blobs cut off by the frame edge aren't measured, because sliding into view
-   looks like growing. Still getting twitch closes? Set `steady_growth_floor: 0.1`, which
-   also catches about 1 in 6 fewer real drops.
+   looks like growing. Still getting twitch closes? Lower the sensitivity (below).
 
 TTC assumes constant speed; a falling ball speeds up, so it arrives a bit sooner than the
-estimate. `ttc_margin_s` covers that: raise it if the latency log shows thin margins.
+estimate. `ttc_margin_s` covers that.
+
+**Sensitivity** (dashboard slider under *Falling object*, or `impact.sensitivity` in
+`config.yaml`). It trades false closes against catching real drops in time. It applies live,
+is saved to `config.yaml`, and sets `ttc_margin_s`, `confirm_frames` and
+`steady_growth_floor` (set it to `null` to use those raw values instead). Measured on 35
+simulated hand motions and 18 physical ball drops/throws (7 cm ball, 0.8-2.5 m, 3 noise
+seeds each):
+
+| Step | False closes | Drops closed in time | Settings |
+|---|---|---|---|
+| 1 | 0% | 39% | 3 confirm frames, growth floor 0.25 |
+| 2 | 3% | 65% | growth floor 0.10 |
+| **3** (default) | 4% | 80% | 2 confirm frames, no floor |
+| 4 | 7% | 89% | 1 confirm frame, growth floor 0.10 |
+| 5 | 9% | 100% | 1 confirm frame, floor 0.10, margin 0.60 |
+
+These come from simulation. Real footage is the final word: record some twitches and drops
+with `tools/camera_only.py record`, then `replay` them with `--set impact.sensitivity=N`.
 
 **Camera health** (it is the only hazard sensor): frozen, black, saturated or missing
 frames, or FPS under `camera.min_fps`, while armed → the fail-safe (`camera.fail_safe:

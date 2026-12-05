@@ -102,6 +102,12 @@ h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .btn.emergency span { background: var(--bad); padding: 4px 10px; }
 .btn.emergency:hover { border-color: #fff; }
 .note { color: var(--faint); font-size: 11px; margin: 10px 0 0; }
+.sens { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.sens span { color: var(--dim); font: 11px var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+.sens input { flex: 1; accent-color: var(--text); }
+.sens input:disabled { opacity: .35; }
+.sens em { font: 12px var(--mono); font-style: normal; min-width: 1.2em; text-align: right; color: var(--text); }
+.note.sensnote { margin-top: 4px; min-height: 1.3em; }
 .btn.manual { width: 100%; margin-bottom: 6px; }
 .btn.manual.on { color: var(--manual); border-color: var(--manual);
   background: color-mix(in srgb, var(--manual) 10%, var(--panel2)); }

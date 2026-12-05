@@ -89,6 +89,9 @@ camera:
 # Lucas-Kanade flow on it gives its expansion rate, and time-to-contact = 1 / expansion rate.
 # Detection only runs while the shield is fully OPEN in AUTO (the shell would be in view otherwise).
 impact:
+  sensitivity: 3            # 1 (fewest false closes) .. 5 (earliest close); the dashboard slider
+                            # sets and saves this. It overrides ttc_margin_s, confirm_frames and
+                            # steady_growth_floor below; null = use those raw values instead
   warmup_s: 1.0             # after (re)arming, learn the background this long first
   diff_threshold: 25        # grey levels: changed vs background / previous frame
   min_area_px: 12           # smallest blob worth tracking
@@ -96,14 +99,14 @@ impact:
   max_features: 30          # LK points per blob
   min_points: 5             # fewer tracked points = fall back to blob-area growth
   window_frames: 4          # expansion rate averaged over this many frames
-  confirm_frames: 2         # TTC under threshold this many frames in a row = CRITICAL
+  confirm_frames: 2         # TTC under threshold this many frames in a row = CRITICAL (set by sensitivity)
   steady_growth_frames: 2   # a frame only counts if the object grew in EVERY frame of the window
                             # (at least this many): a twitching hand grows and shrinks, a falling
                             # object only grows. 0 = off (the old, twitchy behaviour)
-  steady_growth_floor: 0.0  # growth below this x the threshold rate doesn't count. Still seeing
-                            # twitch closes? 0.1 stops them, but catches ~1 in 6 fewer real drops
+  steady_growth_floor: 0.0  # growth below this x the threshold rate doesn't count (set by sensitivity;
+                            # still seeing twitch closes? lower the sensitivity slider)
   ttc_threshold_s: null     # null = motion.close_time_s + ttc_margin_s
-  ttc_margin_s: 0.45        # was 0.3: the steady-growth check costs ~a frame, this buys it back
+  ttc_margin_s: 0.45        # threshold = close time + this (set by sensitivity)
   ttc_fallback_s: 1.5       # threshold while close_time_s is unknown
 
 # Dust: three scores vs a clear-air baseline learned at arming, each 0..1 between [lo, hi]:

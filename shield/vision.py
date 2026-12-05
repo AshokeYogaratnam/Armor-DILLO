@@ -94,6 +94,37 @@ class Detection:
     box: tuple | None = None
 
 
+# Dashboard sensitivity steps for falling-object detection, 1 (fewest false closes) to 5
+# (catches the most). Each step sets these impact keys; 3 is the default. Measured on 35
+# simulated hand motions and 18 physical ball drops/throws, 3 noise seeds each (README):
+#   step:                  1     2     3     4     5
+#   false closes (hands):  0%    3%    4%    7%    9%
+#   drops closed in time: 39%   65%   80%   89%  100%
+# A larger margin alone did NOT help (the ball is only trackable from ~0.8 s out); one
+# confirm frame is what catches more, and a small growth floor keeps that from twitching.
+SENSITIVITY = {
+    1: dict(ttc_margin_s=0.45, confirm_frames=3, steady_growth_floor=0.25),
+    2: dict(ttc_margin_s=0.45, confirm_frames=2, steady_growth_floor=0.10),
+    3: dict(ttc_margin_s=0.45, confirm_frames=2, steady_growth_floor=0.0),
+    4: dict(ttc_margin_s=0.45, confirm_frames=1, steady_growth_floor=0.10),
+    5: dict(ttc_margin_s=0.60, confirm_frames=1, steady_growth_floor=0.10),
+}
+
+
+def apply_sensitivity(cfg, level=None) -> None:
+    """Write a sensitivity step's settings into cfg.impact (shared by every reader).
+    level None: use cfg.impact.sensitivity; if that is missing/null, leave the raw values."""
+    if level is None:
+        level = getattr(cfg.impact, "sensitivity", None)
+        if level is None:
+            return
+    if isinstance(level, bool) or level not in SENSITIVITY:
+        raise ValueError(f"impact.sensitivity must be one of {sorted(SENSITIVITY)}, not {level!r}")
+    for key, value in SENSITIVITY[level].items():
+        setattr(cfg.impact, key, value)
+    cfg.impact.sensitivity = level
+
+
 def ttc_threshold(cfg) -> float:
     i = cfg.impact
     if i.ttc_threshold_s:
@@ -123,10 +154,15 @@ class ImpactDetector:
     """
 
     def __init__(self, cfg):
-        self.c = cfg.impact
+        apply_sensitivity(cfg)  # same step everywhere: shield run, camera_only live/replay
+        self.cfg, self.c = cfg, cfg.impact
         self.threshold = ttc_threshold(cfg)
         self._kernel = np.ones((3, 3), np.uint8)
         self.reset(0.0)
+
+    def retune(self) -> None:
+        """Pick up changed cfg.impact settings (e.g. a new sensitivity) without a restart."""
+        self.threshold = ttc_threshold(self.cfg)
 
     def reset(self, t: float) -> None:
         self.bg = None
@@ -425,6 +461,13 @@ class Vision:
         if on and not self.watching and not self.armed:
             self._restart()
         self.watching = on
+
+    def set_sensitivity(self, level: int) -> None:
+        """Switch falling-object sensitivity live, from the next frame on. The keys are set one
+        at a time, so one frame may run with a mix of the old and new step; each value is
+        valid on its own, so that frame is still checked sensibly."""
+        apply_sensitivity(self.cfg, level)
+        self.detector.retune()
 
     def _restart(self) -> None:
         self._rearm = True
