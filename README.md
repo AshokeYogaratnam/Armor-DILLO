@@ -127,6 +127,11 @@ saw in MANUAL carries over. `tools/camera_only.py` uses these same detectors, al
    apart is the expansion rate. A plain ball with few corners falls back to blob-area growth.
 3. Time to contact = 1 / expansion rate, averaged over a few frames. Under the threshold
    (`close_time_s + ttc_margin_s`) for 2 frames in a row → **emergency close**.
+4. Hand-twitch filters: a frame only counts if the object grew in *every* frame of the window
+   (`steady_growth_frames`), since a falling object only grows while a twitching hand grows
+   and shrinks. Blobs cut off by the frame edge aren't measured, because sliding into view
+   looks like growing. Still getting twitch closes? Set `steady_growth_floor: 0.1`, which
+   also catches about 1 in 6 fewer real drops.
 
 TTC assumes constant speed; a falling ball speeds up, so it arrives a bit sooner than the
 estimate. `ttc_margin_s` covers that: raise it if the latency log shows thin margins.

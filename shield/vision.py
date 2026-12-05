@@ -112,7 +112,11 @@ class ImpactDetector:
        frame. Their spread about their centroid grows by k: expansion rate = ln(k) / dt.
        (Too few corners, e.g. a plain ball: use blob-area growth, ln(A1/A0) / 2.)
     3. TTC = 1 / mean expansion rate over the last few frames. Under the threshold for
-       confirm_frames in a row = CRITICAL; under twice the threshold = WARNING.
+       confirm_frames in a row = CRITICAL; under twice the threshold = WARNING. With
+       steady_growth_frames, a frame only counts if the blob grew in every frame of the
+       window (at least that many; steady_growth_floor sets how much counts as growing).
+       A blob cut off by the frame edge is never measured: sliding into view looks like
+       growing.
 
     TTC assumes constant approach speed; a ball accelerating under gravity arrives a bit
     sooner, which ttc_margin_s has to cover.
@@ -182,7 +186,12 @@ class ImpactDetector:
             self._lost()
         else:
             box, area = best[:4], int(best[4])
-            incr, points = self._expansion(gray, area)
+            # Cut off by the frame edge (e.g. a hand sliding in): its visible area and its
+            # "corners" along the edge grow without it getting any closer, so don't measure it.
+            if self._at_edge(box, gray.shape) or self._at_edge(self.prev_box, gray.shape):
+                incr, points = None, 0
+            else:
+                incr, points = self._expansion(gray, area)
             if incr is not None:
                 self.window.append((dt, incr))
             ttc = math.inf
@@ -190,7 +199,13 @@ class ImpactDetector:
                 rate = sum(i for _, i in self.window) / sum(d for d, _ in self.window)
                 if rate > 1e-6:
                     ttc = 1.0 / rate
-            self.hits = self.hits + 1 if ttc < self.threshold else 0
+            # Something approaching grows in every frame; a twitching or jittering hand grows
+            # and shrinks, and one big jump can drag the average under the threshold.
+            need = getattr(c, "steady_growth_frames", 0)
+            floor = getattr(c, "steady_growth_floor", 0.0) / self.threshold
+            steady = need <= 0 or (len(self.window) >= need and
+                                   all(i > floor * d for d, i in self.window))
+            self.hits = self.hits + 1 if ttc < self.threshold and steady else 0
             level = ("critical" if self.hits >= c.confirm_frames else
                      "warning" if ttc < 2 * self.threshold else "none")
             det = Detection(level, ttc, area, points, tuple(int(v) for v in box))
@@ -200,6 +215,14 @@ class ImpactDetector:
         cv2.accumulateWeighted(gray, self.bg, c.background_rate, mask=1 - fg)
         self.prev, self.prev_t = gray, t
         return det
+
+    @staticmethod
+    def _at_edge(box, shape, margin: int = 2) -> bool:
+        if box is None:
+            return False
+        x, y, w, h = box
+        rows, cols = shape[:2]
+        return x <= margin or y <= margin or x + w >= cols - margin or y + h >= rows - margin
 
     def _overlaps_prev(self, x, y, w, h) -> bool:
         if self.prev_box is None:
